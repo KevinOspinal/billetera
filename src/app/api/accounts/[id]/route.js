@@ -1,5 +1,6 @@
-import { badRequest, jsonResponse, notFound, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, notFound, serverError, unauthorized } from "@/lib/api";
 import { query } from "@/lib/db";
+import { getSessionUserId } from "@/lib/session";
 
 /**
  * Convierte el parámetro dinámico en entero y nos asegura que no se inyecten
@@ -42,12 +43,15 @@ function ensureId(request, params = {}) {
  */
 export async function GET(request, { params }) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const accountId = ensureId(request, params);
     const { rows } = await query(
       `SELECT id, user_id AS "userId", name, type, currency, initial_balance AS "initialBalance",
               current_balance AS "currentBalance", status, created_at AS "createdAt"
-         FROM accounts WHERE id = $1`,
-      [accountId]
+         FROM accounts WHERE id = $1 AND user_id = $2`,
+      [accountId, userId]
     );
 
     if (!rows.length) {
@@ -70,6 +74,9 @@ export async function GET(request, { params }) {
  */
 export async function PUT(request, { params }) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const accountId = ensureId(request, params);
     const body = await request.json();
     const fields = [];
@@ -93,10 +100,10 @@ export async function PUT(request, { params }) {
       return badRequest("No hay datos para actualizar");
     }
 
-    values.push(accountId);
+    values.push(accountId, userId);
     const { rows } = await query(
       `UPDATE accounts SET ${fields.join(", ")}
-        WHERE id = $${values.length}
+        WHERE id = $${values.length - 1} AND user_id = $${values.length}
         RETURNING id, user_id AS "userId", name, type, currency,
                   initial_balance AS "initialBalance", current_balance AS "currentBalance", status, created_at AS "createdAt"`,
       values
@@ -121,8 +128,11 @@ export async function PUT(request, { params }) {
  */
 export async function DELETE(request, { params }) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const accountId = ensureId(request, params);
-    const { rows } = await query("DELETE FROM accounts WHERE id = $1 RETURNING id", [accountId]);
+    const { rows } = await query("DELETE FROM accounts WHERE id = $1 AND user_id = $2 RETURNING id", [accountId, userId]);
     if (!rows.length) {
       return notFound("Cuenta no encontrada");
     }

@@ -1,5 +1,7 @@
-import { badRequest, jsonResponse, notFound, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, notFound, serverError, unauthorized } from "@/lib/api";
 import { query, transaction as runTransaction } from "@/lib/db";
+import { ownsAccount, ownsCategory } from "@/lib/ownership";
+import { getSessionUserId } from "@/lib/session";
 
 const allowedTypes = new Set(["income", "expense", "transfer"]);
 
@@ -23,15 +25,18 @@ function balanceDelta(type, amount) {
 }
 
 // Devuelve los datos de una transacción concreta.
-export async function GET(_request, { params }) {
+export async function GET(request, { params }) {
   try {
-    const transactionId = parseId(params);
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
+    const transactionId = parseId(await params);
     const { rows } = await query(
       `SELECT id, user_id AS "userId", account_id AS "accountId", category_id AS "categoryId",
               type, amount, currency, exchange_rate AS "exchangeRate",
               description, notes, transaction_date AS "transactionDate", created_at AS "createdAt"
-         FROM transactions WHERE id = $1`,
-      [transactionId]
+         FROM transactions WHERE id = $1 AND user_id = $2`,
+      [transactionId, userId]
     );
 
     if (!rows.length) {
@@ -48,15 +53,26 @@ export async function GET(_request, { params }) {
 // Permite editar la transacción y mantiene consistente el saldo de la cuenta.
 export async function PUT(request, { params }) {
   try {
-    const transactionId = parseId(params);
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
+    const transactionId = parseId(await params);
     const body = await request.json();
 
     if (body.type && !allowedTypes.has(body.type)) {
       return badRequest("type inválido");
     }
 
+    if (body.accountId != null && !(await ownsAccount(userId, body.accountId))) {
+      return badRequest("Cuenta inválida");
+    }
+
+    if (body.categoryId != null && !(await ownsCategory(userId, body.categoryId))) {
+      return badRequest("Categoría inválida");
+    }
+
     const updated = await runTransaction(async (client) => {
-      const existingResult = await client.query("SELECT * FROM transactions WHERE id = $1", [transactionId]);
+      const existingResult = await client.query("SELECT * FROM transactions WHERE id = $1 AND user_id = $2", [transactionId, userId]);
       if (!existingResult.rows.length) {
         return null;
       }
@@ -86,11 +102,11 @@ export async function PUT(request, { params }) {
       if (needsBalanceUpdate) {
         const rollbackDelta = balanceDelta(current.type, current.amount);
         if (rollbackDelta !== 0) {
-          await client.query("UPDATE accounts SET current_balance = current_balance - $1 WHERE id = $2", [rollbackDelta, current.account_id]);
+          await client.query("UPDATE accounts SET current_balance = current_balance - $1 WHERE id = $2 AND user_id = $3", [rollbackDelta, current.account_id, userId]);
         }
         const newDelta = balanceDelta(next.type, next.amount);
         if (newDelta !== 0) {
-          await client.query("UPDATE accounts SET current_balance = current_balance + $1 WHERE id = $2", [newDelta, next.account_id]);
+          await client.query("UPDATE accounts SET current_balance = current_balance + $1 WHERE id = $2 AND user_id = $3", [newDelta, next.account_id, userId]);
         }
       }
 
@@ -105,7 +121,7 @@ export async function PUT(request, { params }) {
                 notes = $7,
                 transaction_date = $8,
                 updated_at = now()
-          WHERE id = $9
+          WHERE id = $9 AND user_id = $10
           RETURNING id, user_id AS "userId", account_id AS "accountId", category_id AS "categoryId",
                     type, amount, currency, description, notes, transaction_date AS "transactionDate", created_at AS "createdAt"`,
         [
@@ -118,6 +134,7 @@ export async function PUT(request, { params }) {
           next.notes,
           next.transaction_date,
           transactionId,
+          userId,
         ]
       );
 
@@ -138,12 +155,15 @@ export async function PUT(request, { params }) {
 }
 
 // Elimina la transacción y revierte su impacto en la cuenta.
-export async function DELETE(_request, { params }) {
+export async function DELETE(request, { params }) {
   try {
-    const transactionId = parseId(params);
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
+    const transactionId = parseId(await params);
 
     const deleted = await runTransaction(async (client) => {
-      const existingResult = await client.query("SELECT * FROM transactions WHERE id = $1", [transactionId]);
+      const existingResult = await client.query("SELECT * FROM transactions WHERE id = $1 AND user_id = $2", [transactionId, userId]);
       if (!existingResult.rows.length) {
         return false;
       }
@@ -151,10 +171,10 @@ export async function DELETE(_request, { params }) {
 
       const delta = balanceDelta(current.type, current.amount);
       if (delta !== 0) {
-        await client.query("UPDATE accounts SET current_balance = current_balance - $1 WHERE id = $2", [delta, current.account_id]);
+        await client.query("UPDATE accounts SET current_balance = current_balance - $1 WHERE id = $2 AND user_id = $3", [delta, current.account_id, userId]);
       }
 
-      await client.query("DELETE FROM transactions WHERE id = $1", [transactionId]);
+      await client.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [transactionId, userId]);
       return true;
     });
 

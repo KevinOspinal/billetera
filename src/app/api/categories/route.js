@@ -1,17 +1,18 @@
-import { badRequest, jsonResponse, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, serverError, unauthorized } from "@/lib/api";
 import { query } from "@/lib/db";
+import { getSessionUserId } from "@/lib/session";
 
 /**
- * GET /api/categories?userId=1&type=expense
+ * GET /api/categories?type=expense
  * - Soporta filtro opcional por tipo para que el frontend pueda poblar selects separados
  *   (ej: ingresos vs gastos).
  */
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    if (!userId) return badRequest("userId es requerido");
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
+    const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
     const params = [userId];
     const conditions = ["user_id = $1"];
@@ -41,10 +42,13 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const body = await request.json();
-    const { userId, name, type, color } = body;
-    if (!userId || !name || !type) {
-      return badRequest("userId, name y type son obligatorios");
+    const { name, type, color } = body;
+    if (!name || !type) {
+      return badRequest("name y type son obligatorios");
     }
 
     const { rows } = await query(

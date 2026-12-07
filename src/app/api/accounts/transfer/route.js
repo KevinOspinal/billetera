@@ -1,5 +1,6 @@
-import { badRequest, jsonResponse, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, serverError, unauthorized } from "@/lib/api";
 import { query, transaction } from "@/lib/db";
+import { getSessionUserId } from "@/lib/session";
 
 async function getAccountForUser(accountId, userId) {
   const { rows } = await query(
@@ -29,12 +30,14 @@ function parseId(value, field) {
 
 export async function POST(request) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const body = await request.json();
-    const userId = Number(body.userId);
     const amount = Number(body.amount);
 
-    if (!userId || !amount || amount <= 0) {
-      return badRequest("userId y amount válido son obligatorios");
+    if (!amount || amount <= 0) {
+      return badRequest("amount válido es obligatorio");
     }
 
     const fromAccountId = parseId(body.fromAccountId, "fromAccountId");

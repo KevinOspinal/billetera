@@ -7,6 +7,10 @@ export function badRequest(message) {
   return jsonResponse({ error: message }, { status: 400 });
 }
 
+export function unauthorized(message = "Debes iniciar sesión") {
+  return jsonResponse({ error: message }, { status: 401 });
+}
+
 export function notFound(message = "Recurso no encontrado") {
   return jsonResponse({ error: message }, { status: 404 });
 }

@@ -1,6 +1,8 @@
-import { badRequest, jsonResponse, notFound, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, notFound, serverError, unauthorized } from "@/lib/api";
 import { query } from "@/lib/db";
 import { mapBudgetRow } from "@/lib/budgets";
+import { ownsCategory } from "@/lib/ownership";
+import { getSessionUserId } from "@/lib/session";
 
 // Asegura que el id sea numérico antes de consultar la BD.
 function parseId(params = {}) {
@@ -24,6 +26,9 @@ function parseId(params = {}) {
 // Actualiza los campos enviados para el presupuesto dado.
 export async function PUT(request, { params: paramsPromise }) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const params = await paramsPromise;
     const budgetId = parseId(params);
     const body = await request.json();
@@ -46,11 +51,14 @@ export async function PUT(request, { params: paramsPromise }) {
 
     if (!fields.length) return badRequest("No hay datos para actualizar");
 
-    values.push(budgetId);
-    values.push(budgetId);
+    if (typeof body.categoryId !== "undefined" && !(await ownsCategory(userId, body.categoryId))) {
+      return badRequest("Categoría inválida");
+    }
+
+    values.push(budgetId, userId);
     const updateResult = await query(
       `UPDATE budgets SET ${fields.join(", ")}
-        WHERE id = $${values.length}
+        WHERE id = $${values.length - 1} AND user_id = $${values.length}
         RETURNING id`,
       values
     );
@@ -92,11 +100,14 @@ export async function PUT(request, { params: paramsPromise }) {
 }
 
 // Elimina el presupuesto definitivamente.
-export async function DELETE(_request, { params: paramsPromise }) {
+export async function DELETE(request, { params: paramsPromise }) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const params = await paramsPromise;
     const budgetId = parseId(params);
-    const { rows } = await query("DELETE FROM budgets WHERE id = $1 RETURNING id", [budgetId]);
+    const { rows } = await query("DELETE FROM budgets WHERE id = $1 AND user_id = $2 RETURNING id", [budgetId, userId]);
     if (!rows.length) return notFound("Presupuesto no encontrado");
     return jsonResponse({ success: true });
   } catch (error) {

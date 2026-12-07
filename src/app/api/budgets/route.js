@@ -1,17 +1,18 @@
-import { badRequest, jsonResponse, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, serverError, unauthorized } from "@/lib/api";
 import { query } from "@/lib/db";
 import { mapBudgetRow } from "@/lib/budgets";
+import { ownsCategory } from "@/lib/ownership";
+import { getSessionUserId } from "@/lib/session";
 
 /**
- * GET /api/budgets?userId=1
+ * GET /api/budgets
  * - El frontend necesita todos los presupuestos abiertos para renderizar cards y barras de progreso.
  * - Ordenamos por fecha de inicio para que el más reciente aparezca primero.
  */
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    if (!userId) return badRequest("userId es requerido");
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
     const { rows } = await query(
       `SELECT
@@ -34,8 +35,8 @@ export async function GET(request) {
                AND t.deleted_at IS NULL
                AND t.transaction_date BETWEEN b.period_start AND b.period_end
           ), 0) AS "spentAmount"
-         FROM budgets
-   LEFT JOIN categories c ON c.id = b.category_id
+         FROM budgets b
+    LEFT JOIN categories c ON c.id = b.category_id
         WHERE b.user_id = $1
         ORDER BY b.period_start DESC`,
       [userId]
@@ -53,11 +54,18 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { userId, categoryId, period, periodStart, periodEnd, limitAmount, status = "active" } = body;
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
-    if (!userId || !categoryId || !period || !periodStart || !periodEnd || !limitAmount) {
-      return badRequest("Campos obligatorios: userId, categoryId, period, periodStart, periodEnd, limitAmount");
+    const body = await request.json();
+    const { categoryId, period, periodStart, periodEnd, limitAmount, status = "active" } = body;
+
+    if (!categoryId || !period || !periodStart || !periodEnd || !limitAmount) {
+      return badRequest("Campos obligatorios: categoryId, period, periodStart, periodEnd, limitAmount");
+    }
+
+    if (!(await ownsCategory(userId, categoryId))) {
+      return badRequest("Categoría inválida");
     }
 
     const insertResult = await query(

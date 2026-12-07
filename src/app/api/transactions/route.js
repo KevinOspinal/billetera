@@ -1,20 +1,15 @@
-import { badRequest, jsonResponse, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, serverError, unauthorized } from "@/lib/api";
 import { query, transaction as runTransaction } from "@/lib/db";
+import { ownsAccount, ownsCategory } from "@/lib/ownership";
+import { getSessionUserId } from "@/lib/session";
 
 const allowedTypes = new Set(["income", "expense", "transfer"]);
 
 // Construye el WHERE dinámico a partir de los filtros opcionales.
-function buildFilters(searchParams) {
-  const clauses = [];
-  const values = [];
-  let idx = 1;
-
-  const userId = searchParams.get("userId");
-  if (!userId) {
-    throw new Error("userId es requerido");
-  }
-  clauses.push(`user_id = $${idx++}`);
-  values.push(userId);
+function buildFilters(userId, searchParams) {
+  const clauses = ["user_id = $1"];
+  const values = [userId];
+  let idx = 2;
 
   const accountId = searchParams.get("accountId");
   if (accountId) {
@@ -62,8 +57,11 @@ function balanceDelta(type, amount) {
 
 export async function GET(request) {
   try {
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
     const { searchParams } = new URL(request.url);
-    const { whereClause, values } = buildFilters(searchParams);
+    const { whereClause, values } = buildFilters(userId, searchParams);
     const limit = Number(searchParams.get("limit")) || 50;
 
     const { rows } = await query(
@@ -79,24 +77,32 @@ export async function GET(request) {
 
     return jsonResponse({ data: rows });
   } catch (error) {
-    if (error.message === "userId es requerido") {
-      return badRequest(error.message);
-    }
     return serverError(error);
   }
 }
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { userId, accountId, categoryId, type, amount, currency = "COP", description = "", notes = "", transactionDate } = body;
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
-    if (!userId || !accountId || !categoryId || !type || !amount || !transactionDate) {
-      return badRequest("userId, accountId, categoryId, type, amount y transactionDate son obligatorios");
+    const body = await request.json();
+    const { accountId, categoryId, type, amount, currency = "COP", description = "", notes = "", transactionDate } = body;
+
+    if (!accountId || !categoryId || !type || !amount || !transactionDate) {
+      return badRequest("accountId, categoryId, type, amount y transactionDate son obligatorios");
     }
 
     if (!allowedTypes.has(type)) {
       return badRequest("type inválido");
+    }
+
+    if (!(await ownsAccount(userId, accountId))) {
+      return badRequest("Cuenta inválida");
+    }
+
+    if (!(await ownsCategory(userId, categoryId))) {
+      return badRequest("Categoría inválida");
     }
 
     const created = await runTransaction(async (client) => {
@@ -110,7 +116,7 @@ export async function POST(request) {
 
       const delta = balanceDelta(type, amount);
       if (delta !== 0) {
-        await client.query("UPDATE accounts SET current_balance = current_balance + $1 WHERE id = $2", [delta, accountId]);
+        await client.query("UPDATE accounts SET current_balance = current_balance + $1 WHERE id = $2 AND user_id = $3", [delta, accountId, userId]);
       }
 
       return insertResult.rows[0];

@@ -25,3 +25,11 @@ export async function getSessionUserFromRequest(request) {
     return null;
   }
 }
+
+// Id numérico del usuario autenticado o null. Los endpoints deben usar este valor
+// y nunca un userId enviado por el cliente.
+export async function getSessionUserId(request) {
+  const user = await getSessionUserFromRequest(request);
+  const userId = Number(user?.id);
+  return Number.isInteger(userId) && userId > 0 ? userId : null;
+}

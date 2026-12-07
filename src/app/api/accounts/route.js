@@ -1,19 +1,16 @@
 import { query } from "@/lib/db";
-import { badRequest, jsonResponse, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, serverError, unauthorized } from "@/lib/api";
+import { getSessionUserId } from "@/lib/session";
 
 /**
- * GET /api/accounts?userId=1
- * - También podríamos deducir el userId del token de sesión, pero por ahora viene en la query.
+ * GET /api/accounts
+ * - El usuario sale siempre de la sesión, nunca de la query.
  * - Siempre devolvemos camelCase para que coincida con los componentes del frontend.
  */
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-
-    if (!userId) {
-      return badRequest("userId es requerido");
-    }
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
     const { rows } = await query(
       `SELECT id, user_id AS "userId", name, type, currency, initial_balance AS "initialBalance",
@@ -32,16 +29,19 @@ export async function GET(request) {
 
 /**
  * POST /api/accounts
- * - Espera `userId` (futuro: vendrá del token), `name`, y opcionalmente tipo, moneda y saldo inicial.
+ * - Espera `name` y opcionalmente tipo, moneda y saldo inicial.
  * - iniciamos `current_balance` con el mismo valor de `initial_balance` para evitar discrepancias.
  */
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { userId, name, type = "bank", currency = "COP", initialBalance = 0 } = body;
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
 
-    if (!userId || !name) {
-      return badRequest("userId y name son obligatorios");
+    const body = await request.json();
+    const { name, type = "bank", currency = "COP", initialBalance = 0 } = body;
+
+    if (!name) {
+      return badRequest("name es obligatorio");
     }
 
     const { rows } = await query(

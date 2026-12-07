@@ -1,5 +1,6 @@
-import { badRequest, jsonResponse, notFound, serverError } from "@/lib/api";
+import { badRequest, jsonResponse, notFound, serverError, unauthorized } from "@/lib/api";
 import { query } from "@/lib/db";
+import { getSessionUserId } from "@/lib/session";
 
 function parseId(params) {
   const numeric = Number(params.id);
@@ -10,7 +11,10 @@ function parseId(params) {
 // Permite renombrar una categoría o cambiar su tipo/color.
 export async function PUT(request, { params }) {
   try {
-    const categoryId = parseId(params);
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
+    const categoryId = parseId(await params);
     const body = await request.json();
 
     const fields = [];
@@ -28,10 +32,10 @@ export async function PUT(request, { params }) {
 
     if (!fields.length) return badRequest("No hay datos para actualizar");
 
-    values.push(categoryId);
+    values.push(categoryId, userId);
     const { rows } = await query(
       `UPDATE categories SET ${fields.join(", ")}
-        WHERE id = $${values.length}
+        WHERE id = $${values.length - 1} AND user_id = $${values.length}
         RETURNING id, user_id AS "userId", name, type, color, created_at AS "createdAt"`,
       values
     );
@@ -46,10 +50,13 @@ export async function PUT(request, { params }) {
 }
 
 // Eliminación física (en un futuro podríamos migrar a soft-delete si hay referencias).
-export async function DELETE(_request, { params }) {
+export async function DELETE(request, { params }) {
   try {
-    const categoryId = parseId(params);
-    const { rows } = await query("DELETE FROM categories WHERE id = $1 RETURNING id", [categoryId]);
+    const userId = await getSessionUserId(request);
+    if (!userId) return unauthorized();
+
+    const categoryId = parseId(await params);
+    const { rows } = await query("DELETE FROM categories WHERE id = $1 AND user_id = $2 RETURNING id", [categoryId, userId]);
     if (!rows.length) return notFound("Categoría no encontrada");
     return jsonResponse({ success: true });
   } catch (error) {
