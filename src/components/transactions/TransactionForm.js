@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -18,6 +18,11 @@ function buildOptions(items = []) {
   }));
 }
 
+// Conserva la selección si sigue existiendo; si no, usa la primera opción disponible.
+function resolveSelection(options, selected) {
+  return options.some((option) => option.value === selected) ? selected : options[0]?.value ?? "";
+}
+
 export default function TransactionForm({
   accounts = [],
   categories = [],
@@ -28,6 +33,13 @@ export default function TransactionForm({
 }) {
   const router = useRouter();
   const [type, setType] = useState(defaultType);
+  const [prevDefaultType, setPrevDefaultType] = useState(defaultType);
+
+  if (defaultType !== prevDefaultType) {
+    setPrevDefaultType(defaultType);
+    setType(defaultType);
+  }
+
   const accountOptions = useMemo(() => buildOptions(accounts), [accounts]);
   const categoryOptions = useMemo(() => buildOptions(categories), [categories]);
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
@@ -48,22 +60,8 @@ export default function TransactionForm({
   const hasCategories = categoryOptions.length > 0;
   const disableReason = !hasAccounts ? "Crea una cuenta antes de registrar movimientos" : !hasCategories ? "Crea una categoría antes de registrar movimientos" : null;
 
-  useEffect(() => {
-    setType(defaultType);
-  }, [defaultType]);
-
-  useEffect(() => {
-    setForm((prev) => {
-      const nextAccountId = accountOptions.some((option) => option.value === prev.accountId) ? prev.accountId : accountOptions[0]?.value ?? "";
-      const nextCategoryId = categoryOptions.some((option) => option.value === prev.categoryId) ? prev.categoryId : categoryOptions[0]?.value ?? "";
-
-      if (nextAccountId === prev.accountId && nextCategoryId === prev.categoryId) {
-        return prev;
-      }
-
-      return { ...prev, accountId: nextAccountId, categoryId: nextCategoryId };
-    });
-  }, [accountOptions, categoryOptions]);
+  const selectedAccountId = resolveSelection(accountOptions, form.accountId);
+  const selectedCategoryId = resolveSelection(categoryOptions, form.categoryId);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -90,8 +88,8 @@ export default function TransactionForm({
 
     const description = form.description.trim();
     const amount = Math.abs(Number(form.amount));
-    const accountId = Number(form.accountId);
-    const categoryId = Number(form.categoryId);
+    const accountId = Number(selectedAccountId);
+    const categoryId = Number(selectedCategoryId);
     const transactionDate = form.date;
 
     if (!description || !amount || !transactionDate || !Number.isFinite(accountId) || !Number.isFinite(categoryId)) {
@@ -181,7 +179,7 @@ export default function TransactionForm({
               name="categoryId"
               options={categoryOptions}
               placeholder={hasCategories ? "Selecciona una categoría" : "No hay categorías"}
-              value={form.categoryId}
+              value={selectedCategoryId}
               onChange={handleChange}
               required
               disabled={!hasCategories || loading}
@@ -192,7 +190,7 @@ export default function TransactionForm({
               name="accountId"
               options={accountOptions}
               placeholder={hasAccounts ? "Selecciona una cuenta" : "No hay cuentas"}
-              value={form.accountId}
+              value={selectedAccountId}
               onChange={handleChange}
               required
               disabled={!hasAccounts || loading}
