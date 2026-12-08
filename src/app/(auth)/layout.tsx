@@ -14,8 +14,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="m-auto grid w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
         <div className="cascada grid gap-6">
           <Logo className="text-2xl" />
-          <p className="text-3xl leading-tight font-black text-balance sm:text-4xl lg:text-5xl">Controla tus finanzas con un panel pensado para ti.</p>
-          <p className="hidden max-w-xl text-lg text-slate-300 sm:block">Visualiza saldos, reportes y presupuestos en un entorno elegante y seguro.</p>
+          <p className="text-3xl leading-tight font-black text-balance sm:text-4xl lg:text-5xl">Mira con claridad a dónde va tu dinero.</p>
+          <p className="hidden max-w-xl text-lg text-slate-300 sm:block">Anota lo que ganas y lo que gastas. Lúmina hace las cuentas y te avisa antes de pasarte.</p>
           <ul className="hidden gap-4 sm:grid sm:grid-cols-2">
             {FEATURES.map(({ icon, tone, label, text }) => (
               <li key={label} className="rounded-card border border-white/10 bg-white/8 p-5 transition duration-300 hover:-translate-y-1">

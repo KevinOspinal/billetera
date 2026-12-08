@@ -1,6 +1,8 @@
 # Lúmina
 
-Panel de finanzas personales: cuentas, ingresos, gastos, presupuestos y reportes, en pesos, dólares o euros.
+Mira con claridad a dónde va tu dinero.
+
+Anotas lo que ganas y lo que gastas, y Lúmina hace las cuentas: cuánto tienes, cuánto debes, en qué se te va y si te estás pasando. Funciona con pesos, dólares y euros. No se conecta a tu banco ni mueve tu dinero.
 
 Hecho con Next.js 16, React 19, TypeScript, Tailwind CSS 4 y PostgreSQL.
 

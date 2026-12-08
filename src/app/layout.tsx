@@ -6,7 +6,7 @@ const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Lúmina", template: "%s · Lúmina" },
-  description: "Panel financiero para controlar cuentas, ingresos, gastos y presupuestos.",
+  description: "Mira con claridad a dónde va tu dinero: cuentas, gastos, presupuestos y reportes.",
 };
 
 export const viewport: Viewport = {
