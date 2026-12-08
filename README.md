@@ -1,97 +1,56 @@
-## Billetera Finanzas
+# Lúmina
 
-Aplicación Next.js orientada a controlar cuentas, transacciones, reportes y presupuestos con un panel responsive y soporte de tema claro/oscuro.
+Panel de finanzas personales: cuentas, ingresos, gastos, presupuestos y reportes, en pesos, dólares o euros.
 
-## Requisitos
+Hecho con Next.js 16, React 19, TypeScript, Tailwind CSS 4 y PostgreSQL.
 
-- Node.js 20+
-- PostgreSQL 14+
+## Empezar
 
-## Configuración
+Necesitas Node.js 22.9 o superior y Docker.
 
-1. Instala dependencias:
+```bash
+npm install
+cp .env.example .env.local
+npm run db:up        # inicia PostgreSQL en el puerto 5441
+npm run db:migrate   # crea las tablas
+npm run db:seed      # opcional: cuenta de demostración
+npm run dev
+```
 
-   ```bash
-   npm install
-   ```
-
-2. Duplica `.env.example` como `.env.local` y establece las credenciales:
-
-   ```env
-   DATABASE_URL="postgresql://usuario:password@localhost:5432/billetera_finanzas"
-   AUTH_SECRET="pega-aqui-un-valor-aleatorio"
-   ```
-
-   Genera `AUTH_SECRET` con `openssl rand -base64 32`. Firma las sesiones: quien lo conozca puede entrar como cualquier usuario.
-
-3. Ejecuta migraciones o scripts SQL (ver carpeta `docs` o tus apuntes) para crear tablas e insertar datos iniciales. Para soportar login añade la columna y la contraseña hasheada:
-
-   ```sql
-   ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
-   UPDATE users
-      SET password_hash = '$2a$10$zGfqaXx3F0m0hP3vSfs4A.2xJLbnQ7blablabla'
-    WHERE email = 'tu-correo@dominio.com';
-   ```
-
-   Genera un hash con `node -e "console.log(require('bcryptjs').hashSync('mi-contraseña', 10))"` y reemplázalo en el update.
+Abre http://localhost:3000. Puedes crear tu cuenta o entrar con la de demostración: el correo y la contraseña están al inicio de `scripts/seed.mjs`. Cada `db:seed` reinicia esa cuenta y no toca las demás.
 
 ## Comandos
 
-```bash
-npm run dev     # desarrolla en http://localhost:3000
-npm run build   # compila para producción
-npm run start   # sirve la build
-npm run lint    # ejecuta eslint
-```
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Desarrollo. Para otro puerto: `npm run dev -- -p 3100` |
+| `npm run build` y `npm start` | Compila y sirve la versión de producción |
+| `npm run lint` y `npm run typecheck` | Revisan el código y los tipos |
+| `npm test` | Pruebas. Usa una base aparte, `lumina_test`, que se recrea cada vez |
 
-## API REST (Next.js App Router)
+GitHub ejecuta todo esto en cada push.
 
-Los endpoint viven bajo `/api` y usan PostgreSQL por medio del cliente `pg`. Todos requieren el `DATABASE_URL` configurado y, salvo `/api/auth/*`, una sesión iniciada: sin la cookie `session` responden `401`. El usuario sale siempre de la sesión (se ignora cualquier `userId` enviado) y solo puede acceder a sus propios datos.
+## Cómo se maneja el dinero
 
-| Recurso | Métodos disponibles | Descripción |
-| ------- | ------------------- | ----------- |
-| `/api/accounts` | `GET`, `POST` | Listar o crear cuentas del usuario autenticado. |
-| `/api/accounts/:id` | `GET`, `PUT`, `DELETE` | Opera sobre una cuenta específica. |
-| `/api/transactions?accountId=2&startDate=2024-05-01` | `GET`, `POST` | CRUD de movimientos y filtros por cuenta/categoría/fecha/tipo. |
-| `/api/transactions/:id` | `GET`, `PUT`, `DELETE` | Modifica transacciones y ajusta el saldo de la cuenta afectada. |
-| `/api/categories` | `GET`, `POST` | Catálogo de categorías de ingreso/gasto. |
-| `/api/categories/:id` | `PUT`, `DELETE` | Actualizaciones puntuales del catálogo. |
-| `/api/budgets` | `GET`, `POST` | CRUD de presupuestos por categoría y periodo. |
-| `/api/budgets/:id` | `PUT`, `DELETE` | Mantiene presupuestos existentes. |
+- **El saldo no se guarda, se calcula**: saldo inicial más movimientos. Editar o borrar un movimiento lo corrige solo.
+- **Una transferencia no es ingreso ni gasto.** Pagar la tarjeta tampoco: el gasto se contó al comprar.
+- **Tarjetas y préstamos son deudas**: comprar las sube y abonar las baja.
+- **Cada movimiento guarda su tasa de cambio**, así los reportes viejos no cambian cuando cambia el dólar.
+- **Si una cuenta va a quedar en negativo**, Lúmina avisa y pide confirmar.
+- **Los presupuestos son mensuales** y se repiten solos. Avisan al llegar al 80%.
 
-### Ejemplos con `curl`
+## Dónde está cada cosa
 
-```bash
-# Iniciar sesión y guardar la cookie
-curl -c cookies.txt -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email": "tu-correo@dominio.com", "password": "mi-contraseña"}'
+| Carpeta | Contenido |
+| --- | --- |
+| `db/migrations` | Esquema de la base de datos. Para cambiarlo, agrega un archivo nuevo |
+| `src/lib/ledger.ts` | Todo lo que escribe: movimientos, cuentas, categorías, presupuestos |
+| `src/lib/queries.ts` | Todo lo que lee |
+| `src/actions` | Acciones del servidor: comprueban la sesión y validan los datos |
+| `src/app` | Páginas |
+| `src/components` | `ui` (botones, campos, ventanas), `charts` (gráficas) y `app` (lo propio de Lúmina) |
+| `src/app/globals.css` | Colores, degradados y animaciones |
 
-# Crear transacción
-curl -b cookies.txt -X POST http://localhost:3000/api/transactions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "accountId": 1,
-    "categoryId": 2,
-    "type": "expense",
-    "amount": 350000,
-    "description": "Compra supermercado",
-    "transactionDate": "2024-05-12"
-  }'
+## Publicar
 
-# Listar mis cuentas
-curl -b cookies.txt "http://localhost:3000/api/accounts"
-```
-
-Cada respuesta devuelve `{ data: ... }` o `{ error: ... }`. Los códigos HTTP siguen la semántica estándar (`201` al crear, `400` para errores de validación, `401` sin sesión, `404` si no existe el recurso).
-
-## Autenticación y navegación protegida
-
-- Ruta pública: `/login`. Muestra un formulario simple que golpea `POST /api/auth/login`, guarda la sesión en una cookie httpOnly y redirige al dashboard.
-- Rutas privadas: `/(protected)/...` (`/dashboard`, `/transactions`, `/accounts`, `/reports`, `/budgets`). El `middleware.js` revisa la cookie `session`; si no existe, redirige al login, y si ya estás autenticado impide volver al login.
-- Botón “Cerrar sesión” en la barra superior llama `POST /api/auth/logout` y limpia la cookie.
-- Puedes consultar el usuario actual con `GET /api/auth/me` si necesitas sincronizar estado del lado del cliente.
-
-## Integración con el frontend
-
-El frontend consulta los endpoint anteriores mediante `fetch`. Puedes crear hooks/servicios que peguen a `/api/...` y reutilicen los filtros existentes (por ejemplo, filtros de transacciones por cuenta, categoría y rango de fechas). Al crear/editar transacciones, el backend actualiza automáticamente el balance de la cuenta, por lo que el dashboard siempre recibe datos consistentes. El layout protegido lee la sesión en el servidor (`getSessionUser`) para personalizar la UI.
+Define `DATABASE_URL` y, si hace falta, `APP_TIME_ZONE`. Ejecuta `npm run db:migrate` antes de iniciar la versión nueva. Usa HTTPS: en producción la cookie de sesión solo viaja cifrada.
