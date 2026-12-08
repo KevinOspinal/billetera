@@ -1,0 +1,16 @@
+[
+  { "kind": "expense", "name": "Mercado", "icon": "basket", "tint": 2 },
+  { "kind": "expense", "name": "Restaurantes", "icon": "food", "tint": 4 },
+  { "kind": "expense", "name": "Transporte", "icon": "bus", "tint": 3 },
+  { "kind": "expense", "name": "Casa", "icon": "home", "tint": 1 },
+  { "kind": "expense", "name": "Servicios", "icon": "bolt", "tint": 0 },
+  { "kind": "expense", "name": "Salud", "icon": "health", "tint": 5 },
+  { "kind": "expense", "name": "Diversión", "icon": "party", "tint": 6 },
+  { "kind": "expense", "name": "Ropa", "icon": "shirt", "tint": 7 },
+  { "kind": "expense", "name": "Educación", "icon": "book", "tint": 8 },
+  { "kind": "expense", "name": "Otros gastos", "icon": "sparkles", "tint": 9 },
+  { "kind": "income", "name": "Salario", "icon": "briefcase", "tint": 3 },
+  { "kind": "income", "name": "Independiente", "icon": "laptop", "tint": 0 },
+  { "kind": "income", "name": "Regalos", "icon": "gift", "tint": 6 },
+  { "kind": "income", "name": "Otros ingresos", "icon": "coins", "tint": 2 }
+]
